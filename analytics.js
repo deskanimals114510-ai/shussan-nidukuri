@@ -3,7 +3,7 @@
 (function () {
   // 【IDを入れる前に】GA4の拡張計測で「離脱クリック」「ファイルのダウンロード」「フォームの操作」を切る。
   // 切らないと、開いた産院のURLが自動で送られる(PDFの産院はファイルのダウンロード側で送られる)。入れた後は必ずbuild.pyを動かす。
-  const GA_MEASUREMENT_ID = '';
+  const GA_MEASUREMENT_ID = 'G-FCM0N5BV3L';
   const host = location.hostname;
   const isLocalDev = ['localhost', '127.0.0.1', '[::1]', ''].includes(host) || host.endsWith('.local') ||
     /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host); // スマホ実機確認のLAN内アドレスも除外
