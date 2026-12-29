@@ -97,9 +97,9 @@ button:hover { background: var(--bg); }
 .date label { font-weight: 700; display: block; }
 .date input { font: inherit; padding: 8px 12px; min-height: 46px; border: 1.5px solid var(--edge); border-radius: 8px; background: #fff; color: var(--ink); margin-top: 4px; max-width: 100%; }
 .weeks { list-style: none; margin-top: 14px; border-top: 1px solid var(--line); }
-.weeks li { display: grid; grid-template-columns: 6.5em 1fr; gap: 0 14px; padding: 9px 0; border-bottom: 1px solid var(--line); line-height: 1.7; }
+.weeks li { display: grid; grid-template-columns: max-content 1fr; gap: 0 16px; padding: 9px 0; border-bottom: 1px solid var(--line); line-height: 1.7; }
 .weeks b { color: var(--san); }
-.weeks time { font-weight: 700; display: block; }
+.weeks time { font-weight: 700; display: block; word-break: auto-phrase; }
 .cards { list-style: none; display: grid; gap: 18px 36px; margin-top: 10px; }
 .cards a { font-weight: 700; } .cards p { margin: 2px 0 0; font-size: 1rem; line-height: 1.75; }
 @media (min-width: 700px) { .cards { grid-template-columns: 1fr 1fr; } }

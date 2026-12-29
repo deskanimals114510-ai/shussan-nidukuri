@@ -59,8 +59,9 @@
       if (t) t.checked = Array.isArray(s.san) && s.san.includes(li.dataset.id);
       if (a && Array.isArray(s.also)) a.checked = s.also.includes(li.dataset.id);
     });
-    if (Array.isArray(s.got)) s.got.forEach((id) => got.add(id));
-    if (Array.isArray(s.off)) s.off.forEach((id) => off.add(id));
+    const known = (id) => items.some((li) => li.dataset.id === id); // 今のリストにない物は捨てる
+    if (Array.isArray(s.got)) s.got.filter(known).forEach((id) => got.add(id));
+    if (Array.isArray(s.off)) s.off.filter(known).forEach((id) => off.add(id));
   } catch (e) { /* 壊れた保存は無視する */ }
 
   let sent = false;
