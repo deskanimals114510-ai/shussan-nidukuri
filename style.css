@@ -150,7 +150,7 @@ tbody tr:last-child > * { border-bottom: 0; }
 .goods h3 { margin: 0 0 4px; } .goods p { margin: 0; }
 .goods dl { margin: 10px 0; font-size: .9375rem; line-height: 1.65; }
 .goods dl div { display: grid; grid-template-columns: 6.5em 1fr; gap: 12px; padding: 5px 0; border-top: 1px solid var(--line); }
-.goods dt { color: var(--sub); } .goods dd { margin: 0; }
+.goods dt { color: var(--sub); word-break: keep-all; overflow-wrap: anywhere; } .goods dd { margin: 0; }
 .links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
 .buy, .cta { display: inline-block; background: var(--jibun); color: #fff; font-weight: 700; text-decoration: none; padding: 10px 22px; border-radius: 8px; line-height: 1.5; }
 .cta { background: var(--san); }
