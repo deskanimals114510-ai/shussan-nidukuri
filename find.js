@@ -4,7 +4,8 @@
   const rows = Array.from(document.querySelectorAll('.comp tbody tr'));
   const norm = (s) => s.normalize('NFKC').toLowerCase()
     .replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 96)) // ひらがな→カタカナ
-    .replace(/[ァィゥェォ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 1)).replace(/ヶ/g, 'ケ'); // ウィメンズ=ウイメンズ
+    .replace(/[ァィゥェォ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 1)).replace(/ヶ/g, 'ケ') // ウィメンズ=ウイメンズ
+    .replace(/・/g, '').replace(/附/g, '付');
   const names = rows.map((r) => norm(r.cells[0].textContent).replace(/\s/g, ''));
   q.value = '';
   q.addEventListener('input', () => {

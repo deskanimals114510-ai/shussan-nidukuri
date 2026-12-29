@@ -32,7 +32,7 @@
       const sm = has(li) ? add : qty;
       if (sm) { const e = document.createElement('small'); e.textContent = sm; text.append(e); }
       label.append(box, text); row.append(label, button(id, nm, '外す'));
-      if (page) { const k = document.createElement('a'); k.className = 'to'; k.href = page + '/'; k.textContent = more; row.append(k); }
+      if (page) { const k = document.createElement('a'); k.className = 'to'; k.href = page; k.textContent = more; row.append(k); }
       buy.append(row);
     });
     const n = san.children.length;
@@ -41,7 +41,12 @@
     document.getElementById('sum').textContent = total === 0 ? '自分で用意する物はありません。' : left === 0 ? `${total}種類、全部用意が済みました。` : `あと${left}種類(全部で${total}種類)`;
     document.getElementById('san-box').hidden = n === 0;
     document.getElementById('bar').textContent = left ? `自分で用意する物を見る(あと${left}種類)` : '自分で用意する物を見る';
+    bar();
   }
+  // 下の帯: 印を1つ付けてから出し、リストが見えたら隠す
+  const bag = document.getElementById('bag');
+  function bar() { document.getElementById('bar').hidden = !(bag.getBoundingClientRect().top >= window.innerHeight && (items.some(has) || got.size || off.size)); }
+  ['scroll', 'resize'].forEach((t) => window.addEventListener(t, bar, { passive: true }));
   function save() {
     try {
       localStorage.setItem(KEY, JSON.stringify({ san: items.filter(has).map((l) => l.dataset.id), also: items.filter(also).map((l) => l.dataset.id), got: [...got], off: [...off] }));
@@ -59,7 +64,8 @@
   } catch (e) { /* 壊れた保存は無視する */ }
 
   let sent = false;
-  document.querySelector('.pick').addEventListener('change', () => {
+  document.querySelector('.pick').addEventListener('change', (e) => {
+    if (e.target.checked) off.delete(e.target.closest('.item').dataset.id); // 外した物に印を付けたら、外したのを取り消す
     update(); save();
     if (!sent && window.gtag) { sent = true; window.gtag('event', 'list_use'); }
   });
@@ -69,13 +75,16 @@
     update(); save();
     const b = buy.querySelector(`[data-id="${id}"]`); if (b) b.focus();
   });
-  // 外す・戻す。押した後は、同じ物の次のボタンへフォーカスを移す(なければ見出しの枠へ)
-  document.getElementById('bag').addEventListener('click', (e) => {
+  // 外す・戻す。押した後は、隣の物のボタンへフォーカスを移す(なければ見出しの枠へ)
+  bag.addEventListener('click', (e) => {
     const b = e.target.closest('.mini'); if (!b) return;
     const id = b.dataset.off || b.dataset.back;
+    const li = b.closest('li'), sib = (li.nextElementSibling || li.previousElementSibling || li).querySelector('.mini');
+    const next = sib === b ? '' : sib.dataset.off || sib.dataset.back;
     if (b.dataset.off) off.add(id); else off.delete(id);
     update(); save();
-    const to = document.querySelector(b.dataset.off ? `[data-back="${id}"]` : `[data-off="${id}"]`) || document.getElementById('bag'); to.focus({ preventScroll: true });
+    const to = next && bag.querySelector(`[data-off="${next}"], [data-back="${next}"]`);
+    if (to) to.focus(); else bag.focus({ preventScroll: true });
   });
   document.getElementById('reset').addEventListener('click', () => {
     if (!window.confirm('この端末に残した印を全部消しますか?')) return;
@@ -91,16 +100,21 @@
     let m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(due.value);
     // 年の打ち間違いなど、今から30日前〜300日後の外の日付は計算しない
     const gap = m ? (new Date(+m[1], +m[2] - 1, +m[3]) - Date.now()) / 864e5 : 0;
-    const odd = !!m && (gap < -30 || gap > 300);
-    if (odd) m = null;
-    document.getElementById('due-e').textContent = odd ? '予定日の年と月を確かめてください。' : '';
+    const typing = !!m && +m[1] < 1000; // 年を打っている途中
+    const odd = !!m && !typing && (gap < -30 || gap > 300);
+    if (odd || typing) m = null;
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    let ahead = 0;
     document.querySelectorAll('.weeks li').forEach((li) => {
       const t = li.querySelector('time');
       if (!m) { t.textContent = ''; t.removeAttribute('datetime'); return; }
       const d = new Date(+m[1], +m[2] - 1, +m[3] - (40 - Number(li.dataset.w)) * 7);
-      t.textContent = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日(${'日月火水木金土'[d.getDay()]})ごろ`;
+      const past = d < today; if (!past) ahead += 1;
+      t.textContent = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日(${'日月火水木金土'[d.getDay()]})ごろ${past ? '(過ぎています)' : ''}`;
       t.dateTime = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     });
+    document.getElementById('due-e').textContent = odd ? '予定日の年と月を確かめてください。'
+      : m && !ahead ? '目安の日は、どれも過ぎています。まず産院の案内を確かめて、書類と、お産の時に使う物からそろえてください。' : '';
   }
   due.value = ''; // 戻るボタンなどで残った日付を消す
   due.addEventListener('input', weeks);

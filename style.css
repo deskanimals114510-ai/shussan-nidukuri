@@ -1,4 +1,4 @@
-/* 旅行かばんを開いた形: 青=産院にある / しま=産院にあるけど自分の分も / 柿色=自分で用意。色の意味は全ページで同じ */
+/* 旅行かばんを開いた形: 青=産院にある / うすい青=借りられる / しま=産院にあるけど自分の分も / 柿色=自分で用意。色の意味は全ページで同じ */
 :root { --bg: #f4f6fa; --paper: #fff; --ink: #1c2940; --sub: #4f5b70; --line: #d3dae6; --edge: #77839a;
   --san: #274b8f; --san-l: #e6edf8; --jibun: #b34117; --jibun-l: #fcefe8;
   --stripe: repeating-linear-gradient(90deg, var(--san) 0 3px, var(--san-l) 3px 9px);
@@ -14,6 +14,7 @@ a { color: var(--san); text-underline-offset: .2em; }
 a:hover { text-decoration-thickness: 2px; }
 :focus-visible { outline: 3px solid var(--jibun); outline-offset: 2px; border-radius: 2px; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.nb { white-space: nowrap; } .ib { display: inline-block; }
 .skip { position: absolute; left: -999px; } .skip:focus { left: 8px; top: 8px; background: #fff; padding: 8px 12px; z-index: 9; }
 .wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
 .note, .src, .updated { font-size: .875rem; color: var(--sub); line-height: 1.75; }
@@ -26,19 +27,21 @@ a:hover { text-decoration-thickness: 2px; }
 .site-header nav a { display: block; padding: 8px 0; font-size: .9375rem; color: var(--ink); text-decoration: none; }
 .site-header nav a:hover, .site-header nav a[aria-current] { text-decoration: underline; text-decoration-color: var(--san); text-decoration-thickness: 3px; }
 
-.hero { padding-top: 36px; }
+.hero { padding-top: 18px; }
+.hero .first { border: 0; background: none; padding: 0; margin: 12px 0 0; font-size: .875rem; }
 .hero h1 { font-size: clamp(1.75rem, 1.15rem + 2.7vw, 2.75rem); }
-.lead { max-width: 42em; margin: 12px 0 0; }
+.lead { max-width: 42em; margin: 8px 0 0; line-height: 1.75; }
 .first { border: 1.5px solid var(--san); border-radius: 6px; background: var(--paper); padding: 10px 16px; margin: 20px 0; line-height: 1.75; max-width: 50em; }
 
 /* 道具 */
-.tool { display: grid; gap: 28px; margin-top: 28px; align-items: start; }
+.tool { display: grid; gap: 28px; margin-top: 18px; align-items: start; }
 .tool > * { min-width: 0; }
 .tool h2 { font-size: 1.375rem; }
 .pick > p { margin: 4px 0 0; }
 .grp { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; margin-top: 16px; }
 .grp h3 { font-size: 1rem; padding: 10px 16px; border-bottom: 1px solid var(--line); }
 .grp ul { list-style: none; }
+.grp .g-n { margin: 0; padding: 10px 16px 0; }
 .item { padding: 12px 16px; border-bottom: 1px solid var(--line); }
 .item:last-child { border: 0; }
 .item .row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; align-items: center; }
@@ -56,6 +59,7 @@ a:hover { text-decoration-thickness: 2px; }
 .bag { background: var(--paper); border: 2px solid var(--ink); border-radius: 14px; overflow: hidden; }
 .bag-h { padding: 14px 18px 12px; background: var(--jibun-l); }
 .bag-h p { margin: 2px 0 0; font-size: .9375rem; line-height: 1.6; }
+.bag-h .note { font-size: .875rem; color: var(--ink); }
 .bag h3 { font-size: .9375rem; margin: 14px 0 2px; }
 .bag-b { padding: 0 18px 16px; }
 .bag ul { list-style: none; }
@@ -78,7 +82,7 @@ a:hover { text-decoration-thickness: 2px; }
 .acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 button { font: 700 .9375rem/1.5 var(--go); min-height: 44px; padding: 8px 18px; color: var(--ink); background: var(--paper); border: 1.5px solid var(--edge); border-radius: 8px; cursor: pointer; }
 button:hover { background: var(--bg); }
-.bar { position: sticky; bottom: 0; z-index: 3; display: block; background: var(--jibun); color: #fff; text-align: center; font-weight: 700; padding: 13px 16px; line-height: 1.5; }
+.bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; display: block; background: var(--jibun); color: #fff; text-align: center; font-weight: 700; padding: 13px 16px; line-height: 1.5; }
 .bar:focus-visible { outline-color: #fff; outline-offset: -5px; }
 @media (min-width: 900px) {
   .tool { grid-template-columns: 1fr 380px; gap: 40px; }
@@ -123,7 +127,7 @@ button:hover { background: var(--bg); }
 .stat figcaption span { font-weight: 400; font-size: .875rem; color: var(--sub); }
 .meter { display: flex; gap: 3px; height: 30px; }
 .meter i { display: block; border-radius: 3px; min-width: 4px; }
-.san { background: var(--san); } .both { background: var(--stripe); border: 1.5px solid var(--san); } .jibun { background: var(--jibun); } .gray { background: #fff; border: 1.5px solid var(--edge); }
+.san { background: var(--san); } .both { background: var(--stripe); border: 1.5px solid var(--san); } .rent { background: #a9bfe3; border: 1.5px solid var(--san); } .jibun { background: var(--jibun); } .gray { background: #fff; border: 1.5px solid var(--edge); }
 .stat ul { list-style: none; margin-top: 12px; font-size: .9375rem; }
 .stat li { display: grid; grid-template-columns: 18px 1fr auto; gap: 10px; align-items: center; line-height: 1.6; }
 .stat li i { width: 18px; height: 18px; border-radius: 3px; }
@@ -151,6 +155,9 @@ tbody tr:last-child > * { border-bottom: 0; }
 .goods dl { margin: 10px 0; font-size: .9375rem; line-height: 1.65; }
 .goods dl div { display: grid; grid-template-columns: 6.5em 1fr; gap: 12px; padding: 5px 0; border-top: 1px solid var(--line); }
 .goods dt { color: var(--sub); word-break: keep-all; overflow-wrap: anywhere; } .goods dd { margin: 0; }
+.goods .no { margin-top: 6px; font-size: .9375rem; }
+.goods .price { margin: 0 0 12px; font-size: .875rem; color: var(--sub); } .price b { font-size: 1.25rem; color: var(--ink); margin-left: 6px; }
+@media (min-width: 700px) { .goods dl { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; } }
 .links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
 .buy, .cta { display: inline-block; background: var(--jibun); color: #fff; font-weight: 700; text-decoration: none; padding: 10px 22px; border-radius: 8px; line-height: 1.5; }
 .cta { background: var(--san); }
