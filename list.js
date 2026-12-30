@@ -1,148 +1,165 @@
-// トップ: 1つずつ答えると、物が「産院の棚」と「自分のかばん」の間を動く。かばんの中身は、下の買い物リストになる。
-// 答えと印はこの端末(localStorage)にだけ残す。予定日は保存も送信もしない。
+// トップ: 案内と同じ書き方の所を押すと「うちの産院の1枚」ができる。
+// 答えと印はこの端末(localStorage)にだけ残す。産院の名前と予定日は、保存も送信もしない。
 (function () {
-  const KEY = 'shussan-nidukuri:v2', OLD = 'shussan-nidukuri:v1';
+  const KEY = 'shussan-nidukuri:v2', OLD = 'shussan-nidukuri:v1'; // v2は12/30の「棚とかばん」と同じ名前。答えの種類が増えただけなので、そのまま読める
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
-  const pics = {}; document.querySelectorAll('.mono').forEach((b) => { pics[b.dataset.id] = b.querySelector('svg'); });
-  const all = Array.from(document.querySelectorAll('.item')).map((li) => {
-    const t = (s) => { const p = li.querySelector(s); return p ? p.textContent.replace(/。$/, '') + '。' : ''; };
-    return { ...li.dataset, ct: t('.src') + t('.nt') || t('.qty') };
-  });
-  const tips = {}; document.querySelectorAll('.grp .g-n').forEach((p) => { tips[p.previousElementSibling.textContent] = p.textContent; }); // 組ごとの一言
-  const by = Object.fromEntries(all.map((x) => [x.id, x]));
-  const asks = all.filter((x) => x.san); // 産院にある事がある物だけ、順に聞く
-  const names = { san: '産院にある', jibun: '自分で入れる', both: '産院+自分の分も', ask: '分からない', off: '要らない' };
-  const st = {}; // 答え: san / jibun / both / ask
-  const off = new Set(); // 要らないので外した物。前の答えは st に残し、戻した時に使う
-  const got = new Set(); // 用意が済んだ物
+  const rows = Array.from(document.querySelectorAll('.row'));
+  const asks = rows.map((r) => r.dataset), own = Array.from($('out').querySelectorAll('li[data-id]')).map((li) => ({ ...li.dataset }));
+  const all = [...asks, ...own], by = Object.fromEntries(all.map((x) => [x.id, x])), rowOf = (id) => rows.find((r) => r.dataset.id === id);
+  const [bagNote, yetNote] = Array.from($('out').querySelectorAll('.sec > p')).map((p) => p.textContent);
+  // 答え: 言葉と、点の色(style.cssの .k-)
+  const W = { san: ['産院にある', 'san'], rent: ['借りられる', 'rent'], both: ['自分の分もいる', 'both'], jibun: ['持参', 'jibun'], opt: ['必要な人だけ', 'gray'], ask: ['産院に聞く', 'none'] };
+  const st = {}, off = new Set(), got = new Set(), draft = new Set(); // off=外した物(答えは残す)、got=用意が済んだ物、draft=産院を選んで入れた下書き
 
-  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k); // Object.hasOwn は iOS 15.3 までにない
-  const list = (v) => (Array.isArray(v) ? v.filter((id) => own(by, id)) : []); // 今のリストにない物は捨てる
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k); // Object.hasOwn は iOS 15.3 までにない
+  const list = (v) => (Array.isArray(v) ? v.filter((id) => has(by, id)) : []); // 今のリストにない物は捨てる
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
     if (s) {
-      list(Object.keys(s.st || {})).forEach((id) => { if (own(names, s.st[id]) && s.st[id] !== 'off') st[id] = s.st[id]; });
+      list(Object.keys(s.st || {})).forEach((id) => { if (has(W, s.st[id]) && rowOf(id)) st[id] = s.st[id]; });
       list(s.got).forEach((id) => got.add(id)); list(s.off).forEach((id) => off.add(id));
+      list(s.draft).forEach((id) => { if (st[id]) draft.add(id); });
     } else { // 12/30より前の形で残っている印を引き継ぐ
       const o = JSON.parse(localStorage.getItem(OLD)) || {};
-      list(o.san).forEach((id) => { st[id] = by[id].add && list(o.also).includes(id) ? 'both' : 'san'; });
-      list(o.off).forEach((id) => off.add(id));
-      list(o.got).forEach((id) => got.add(id));
+      list(o.san).forEach((id) => { if (rowOf(id)) st[id] = by[id].add && list(o.also).includes(id) ? 'both' : 'san'; });
+      list(o.off).forEach((id) => off.add(id)); list(o.got).forEach((id) => got.add(id));
     }
   } catch (e) { /* 壊れた保存は無視する */ }
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify({ st, got: [...got], off: [...off] })); localStorage.removeItem(OLD); } catch (e) { /* 保存できない環境では、今の画面だけで動かす */ }
-  }
-
-  const open = (x) => !st[x.id] && !off.has(x.id); // まだ答えていない
-  const past = []; // 「1つ戻る」で戻る先
-  let cur = (asks.find(open) || asks[0]).id, moved = '';
-
-  function tile(x, word) {
-    const li = el('li'), b = el('button', x.id === moved ? 'mono new' : 'mono');
-    b.type = 'button'; b.dataset.id = x.id;
-    if (x.id === cur) b.setAttribute('aria-current', 'true');
-    b.append(pics[x.id].cloneNode(true), el('span', '', x.short));
-    if (word) b.append(el('span', word === '自分の分' ? 'q own' : 'q', word));
-    li.append(b); return li;
-  }
-  function draw() {
-    const san = all.filter((x) => !off.has(x.id) && (st[x.id] === 'san' || st[x.id] === 'both'));
-    const mine = all.filter((x) => !off.has(x.id) && st[x.id] !== 'san');
-    $('ita').replaceChildren(...(san.length ? san.map((x) => tile(x)) : [el('li', 'none', 'もらえる物・借りられる物が、ここへ移ります')]));
-    $('san-n').textContent = san.length ? `${san.length}種類` : '';
-    $('pokes').replaceChildren(...[...new Set(all.map((x) => x.g))].flatMap((g) => {
-      const xs = mine.filter((x) => x.g === g); if (!xs.length) return [];
-      const d = el('div', tips[g] ? 'poke sayaka' : 'poke'), ul = el('ul');
-      d.append(el('h3', '', g), ...(tips[g] ? [el('p', '', tips[g])] : []), ul);
-      ul.append(...xs.map((x) => tile(x, st[x.id] === 'ask' ? '産院に聞く' : st[x.id] === 'both' ? '自分の分' : '')));
-      return [d];
-    }));
-    const x = by[cur], rest = asks.filter(open).length;
-    $('f-ic').replaceChildren(pics[cur].cloneNode(true)); $('f-nm').textContent = x.nm; $('f-ct').textContent = x.ct;
-    $('ans').replaceChildren(...(x.san ? ['san', 'jibun', ...(x.add ? ['both'] : x.ask ? ['off'] : []), 'ask'] : ['jibun', 'off']).map((k) => {
-      const b = el('button', `a-${k}`, names[k]); b.type = 'button'; b.dataset.k = k;
-      b.setAttribute('aria-pressed', String((off.has(cur) ? 'off' : st[cur] || (x.san ? '' : 'jibun')) === k)); return b;
-    }));
-    $('prog').textContent = rest ? `あと${rest}種類` : `ひと通り見ました。${mine.some((m) => st[m.id] === 'ask') ? '「産院に聞く」と付いた物は、買う前に聞いてください。' : ''}`;
-    $('prog').className = rest ? '' : 'end'; $('back').hidden = !past.length;
-    $('yet').hidden = !rest; $('yet').firstElementChild.textContent = `まだ見比べていない物が、${rest}種類入っています。`;
-    lists(mine, san); moved = '';
-  }
-  function mini(x, act) {
-    const b = el('button', 'mini', act); b.type = 'button'; b.dataset[act === '外す' ? 'off' : 'back'] = x.id;
-    b.setAttribute('aria-label', `${x.nm}を${act}`); return b;
-  }
-  function lists(mine, san) {
-    const wait = (x) => st[x.id] === 'ask' || (x.ask && !st[x.id]); // 産院に聞いてから決める物
-    const buy = mine.filter((x) => !wait(x)), ask = mine.filter(wait), away = all.filter((x) => off.has(x.id));
-    $('buy').replaceChildren(...buy.map((x) => {
-      const li = el('li'), label = el('label'), box = el('input'), text = el('span', '', x.nm);
-      box.type = 'checkbox'; box.checked = got.has(x.id); box.dataset.id = x.id;
-      const n = st[x.id] === 'both' ? x.add : x.ask ? '' : x.qty; if (n) text.append(el('small', '', n));
-      label.append(box, text); li.append(label, mini(x, '外す'));
-      if (x.page) { const a = el('a', 'to', x.more); a.href = x.page; li.append(a); }
-      return li;
-    }));
-    $('ask').replaceChildren(...ask.map((x) => { const li = el('li'); li.append(el('span', '', x.nm), mini(x, '外す')); return li; }));
-    $('san').replaceChildren(...san.map((x) => el('li', '', x.nm)));
-    $('off').replaceChildren(...away.map((x) => { const li = el('li'); li.append(x.nm, mini(x, '戻す')); return li; }));
-    $('ask-box').hidden = !ask.length; $('san-box').hidden = !san.length; $('off-box').hidden = !away.length;
-    const left = buy.filter((x) => !got.has(x.id)).length;
-    $('sum').textContent = !buy.length ? '自分で用意する物はありません。' : !left ? `${buy.length}種類、全部用意が済みました。` : `あと${left}種類(全部で${buy.length}種類)`;
+    try { localStorage.setItem(KEY, JSON.stringify({ st, got: [...got], off: [...off], draft: [...draft] })); localStorage.removeItem(OLD); } catch (e) { /* 保存できない環境では、今の画面だけで動かす */ }
   }
   let sent = false;
-  const used = () => { if (!sent && window.gtag) { sent = true; window.gtag('event', 'list_use'); } };
+  const count = (name) => { if (window.gtag) window.gtag('event', name); };
+  const used = () => { if (!sent && window.gtag) { sent = true; count('list_use'); } };
 
-  $('ans').addEventListener('click', (e) => {
-    const b = e.target.closest('button'); if (!b || e.detail > 1) return; // 2度押しで、次の物まで答えないようにする
-    const y = $('ans').getBoundingClientRect().top, k = b.dataset.k, was = by[cur];
-    const last = asks.filter(open).length === 1 && open(was) && was.san;
-    if (k === 'off') off.add(cur); else { st[cur] = k; off.delete(cur); }
-    moved = cur; past.push(cur);
-    const i = asks.indexOf(was), next = [...asks.slice(i + 1), ...asks.slice(0, i + 1)].find(open);
-    if (next) cur = next.id;
-    draw(); save(); used();
-    $('say').textContent = `${was.nm}は「${names[k]}」。${cur === was.id ? '' : `次は${by[cur].nm}。`}`;
-    // 棚が伸びても、続けて押すボタンが指の下からずれないようにする
-    window.scrollBy({ top: $('ans').getBoundingClientRect().top - y, behavior: 'instant' });
-    if (last) $('fuda').scrollIntoView({ block: 'nearest' }); // 終わりの案内を画面に入れる
-    ($('ans').querySelector(`[data-k="${k}"]`) || $('ans').firstElementChild).focus({ preventScroll: true });
+  const todo = (x) => !st[x.id] && !off.has(x.id); // まだ見比べていない
+  const rest = (x) => todo(x) || (draft.has(x.id) && !off.has(x.id)); // 下書きも、押して確かめるまでは残り
+  const how = (x) => (todo(x) && rowOf(x.id) ? (x.ask ? '' : x.qty) : st[x.id] === 'ask' ? (x.home ? '手持ちがあれば、それを入れておく' : '') : st[x.id] === 'both' ? x.add || (x.ask ? '' : x.qty) : x.ask ? '' : [x.qty, x.nt].filter(Boolean).map((t) => t.replace(/。$/, '')).join('。'));
+  // 1枚の中身。画面と「家の人に送る」で同じ物を使う
+  function parts() {
+    const on = (...k) => asks.filter((x) => !off.has(x.id) && k.includes(st[x.id])), mine = own.filter((x) => !off.has(x.id));
+    return [
+      { t: '自分で用意する', c: 'k-jibun', xs: on('both', 'jibun'), box: true },
+      { t: 'どの産院でも、自分で持って行く', c: '', xs: mine.filter((x) => x.g !== 'osan'), box: true },
+      { t: 'お産の時に使う袋へ', c: '', xs: mine.filter((x) => x.g === 'osan'), box: true, note: bagNote },
+      { t: '買う前に、産院に聞く', c: 'k-none', xs: on('ask'), cut: true, note: '次の健診で、まとめて聞けます。' },
+      { t: '必要な人だけ', c: 'k-gray', xs: on('opt'), name: true, cut: true },
+      { t: 'まだ見比べていない物', c: 'yet', xs: asks.filter(todo), note: yetNote },
+      { t: '産院にある・借りられる', c: 'k-san flat', xs: on('san', 'rent', 'both'), name: true },
+      { t: '外した物', c: 'cutout', xs: all.filter((x) => off.has(x.id)), name: true, back: true },
+    ].filter((s) => s.xs.length);
+  }
+  const label = (x, s) => (s.c.startsWith('k-san') ? x.nm + ({ rent: '(借りる)', both: '(自分の分も)' }[st[x.id]] || '') : x.nm) + (draft.has(x.id) && !s.back ? '(下書き)' : '');
+  function line(x, s) {
+    const li = el('li'), text = el('span'), q = s.name ? '' : how(x);
+    text.append(el('b', '', label(x, s))); if (q) text.append(el('p', '', q));
+    if (s.box) {
+      const l = el('label'), c = el('input'); c.type = 'checkbox'; c.dataset.id = x.id; c.checked = got.has(x.id);
+      l.append(c, text); li.append(l);
+    } else li.append(text);
+    if (s.box || s.cut || s.back) {
+      const b = el('button', 'mini', s.back ? '戻す' : '外す'); b.type = 'button'; b.dataset.mini = x.id;
+      b.setAttribute('aria-label', `${x.nm}を${b.textContent}`); li.append(b);
+    }
+    if (x.page && (s.box || s.c === 'yet')) { const a = el('a', 'to', x.more); a.href = x.page; li.append(a); }
+    return li;
+  }
+  function total() {
+    const left = asks.filter(todo).length, d = asks.filter(rest).length - left, need = parts().filter((s) => s.box).flatMap((s) => s.xs), done = need.filter((x) => got.has(x.id)).length;
+    $('sum').textContent = (left ? `まだ見比べていない物が、${left}種類あります。` : d ? '' : '案内と全部見比べました。') + (d ? `下書きのままの物が、${d}種類。案内と同じか確かめて、押してください。` : '') + (done ? `用意できた物は${need.length}種類のうち${done}種類。` : '');
+  }
+  function draw() {
+    rows.forEach((r) => {
+      const id = r.dataset.id, a = off.has(id) ? '' : st[id];
+      r.classList.toggle('done', !!a || off.has(id));
+      const i = a ? [el('i', `k-${W[a][1]}`), `${draft.has(id) ? '下書き: ' : ''}${W[a][0]}`] : off.has(id) ? ['外した物'] : [];
+      r.querySelector('.r').replaceChildren(...i);
+      r.querySelectorAll('.g').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === a)));
+    });
+    const left = asks.filter(rest).length;
+    $('bt').textContent = left ? `あと${left}種類` : '見比べ完了';
+    $('shin').replaceChildren(...asks.map((x) => el('i', todo(x) ? '' : `on k-${off.has(x.id) ? 'gray' : W[st[x.id]][1]}`)));
+    $('out').replaceChildren(...parts().map((s) => {
+      const d = el('div', `sec ${s.c}`), h = el('h3', '', s.t), u = el('ul');
+      h.append(el('span', '', `${s.xs.length}種類`)); u.append(...s.xs.map((x) => line(x, s)));
+      d.append(h, ...(s.note ? [el('p', '', s.note)] : []), u); return d;
+    }));
+    total();
+  }
+  function open(r) { rows.forEach((x) => { x.querySelector('.t').setAttribute('aria-expanded', String(x === r)); x.querySelector('.p').hidden = x !== r; }); }
+
+  $('rows').addEventListener('click', (e) => {
+    const r = e.target.closest('.row'), t = e.target.closest('.t'), g = e.target.closest('.g');
+    if (e.detail > 1 || (!t && !g)) return; // 2度押しで、次の物まで答えないようにする
+    const id = r.dataset.id, before = asks.filter(rest).length, y = r.getBoundingClientRect().top;
+    const stay = (z) => window.scrollBy({ top: z.getBoundingClientRect().top - Math.max(y, 8), behavior: 'instant' }); // zを、いま押した所と同じ高さに出す
+    if (t) { open(t.getAttribute('aria-expanded') === 'true' ? null : r); stay(r); return; }
+    if (st[id] === g.dataset.k && !draft.has(id) && !off.has(id)) { // 同じ答えをもう1度押すと、「まだ」に戻る
+      delete st[id]; draw(); save(); $('say').textContent = `${r.dataset.nm}の答えを消しました。`; return;
+    }
+    st[id] = g.dataset.k; off.delete(id); draft.delete(id); draw(); save(); used();
+    const i = rows.indexOf(r), next = [...rows.slice(i + 1), ...rows.slice(0, i)].find((x) => rest(x.dataset));
+    const said = `${r.dataset.nm}は「${W[st[id]][0]}」。`;
+    open(next || null);
+    if (!next && before) { // 最後の1つを押した時は、できた1枚を見せる
+      $('say').textContent = `${said}全部見比べました。`; $('ichi').scrollIntoView({ block: 'start', behavior: 'instant' }); $('ichi').focus({ preventScroll: true }); return;
+    }
+    const z = next || r;
+    $('say').textContent = said + (next ? `次は${next.dataset.nm}。` : '');
+    stay(z);
+    z.querySelector('.t').focus({ preventScroll: true });
   });
-  $('ans').addEventListener('keydown', (e) => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(); }); // 押しっぱなし
-  $('back').addEventListener('click', () => {
-    cur = past.pop(); draw(); $('say').textContent = `${by[cur].nm}に戻りました。`;
-    ($('ans').querySelector('[aria-pressed=true]') || $('ans').firstElementChild).focus({ preventScroll: true });
-  });
-  $('scene').addEventListener('click', (e) => {
-    const b = e.target.closest('.mono'); if (!b) return;
-    cur = b.dataset.id; draw(); $('say').textContent = by[cur].nm;
-    const r = $('fuda').getBoundingClientRect();
-    if (r.top < 0 || r.bottom > window.innerHeight) $('fuda').scrollIntoView({ block: 'center' });
-    $('ans').firstElementChild.focus({ preventScroll: true });
-  });
-  $('buy').addEventListener('change', (e) => {
-    const id = e.target.dataset.id;
-    if (e.target.checked) got.add(id); else got.delete(id);
-    draw(); save(); used();
-    $('buy').querySelector(`[data-id="${id}"]`).focus({ preventScroll: true });
-  });
-  // 外す・戻す。押した後は、隣の物のボタンへフォーカスを移す(なければ見出しの枠へ)
-  $('bag').addEventListener('click', (e) => {
+  $('rows').addEventListener('keydown', (e) => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(); }); // 押しっぱなし
+  $('out').addEventListener('change', (e) => { const id = e.target.dataset.id; if (e.target.checked) got.add(id); else got.delete(id); total(); save(); used(); });
+  // 外す・戻す。押した後は、隣の物のボタンへフォーカスを移す(なければ1枚の枠へ)
+  $('out').addEventListener('click', (e) => {
     const b = e.target.closest('.mini'); if (!b) return;
-    const li = b.closest('li'), sib = (li.nextElementSibling || li.previousElementSibling || li).querySelector('.mini');
-    const next = sib === b ? '' : sib.dataset.off || sib.dataset.back;
-    if (b.dataset.off) off.add(b.dataset.off); else off.delete(b.dataset.back);
+    const li = b.closest('li'), sib = li.nextElementSibling || li.previousElementSibling, next = sib && sib.querySelector('.mini').dataset.mini, id = b.dataset.mini;
+    if (off.has(id)) off.delete(id); else off.add(id);
     draw(); save(); used();
-    ((next && $('bag').querySelector(`[data-off="${next}"], [data-back="${next}"]`)) || $('bag')).focus({ preventScroll: true });
+    ((next && $('out').querySelector(`[data-mini="${next}"]`)) || $('ichi')).focus({ preventScroll: true });
   });
+
+  // 産院を選ぶと、あった物だけ下書きを入れる。自分で押した答えと、外した物は変えない
+  const clin = JSON.parse($('clin').textContent), find = window.saninFind(clin.map((c) => c[1] + c[0]));
+  $('cq').value = '';
+  $('cq').addEventListener('input', () => {
+    const hit = find($('cq').value) || [], q = $('cq').value.trim();
+    $('cq-c').textContent = q ? `${hit.length}件あります。` : '';
+    $('cl').replaceChildren(...hit.slice(0, 8).map((i) => {
+      const li = el('li'), b = el('button', '', `${clin[i][0]}(${clin[i][1]})`); b.type = 'button'; b.dataset.i = i; li.append(b); return li;
+    }), ...(hit.length > 8 ? [el('li', '', `ほかに${hit.length - 8}件。名前を足すと絞れます。`)] : q && !hit.length ? [el('li', '', '見つかりません。名前の一部だけでも試してください。ない時は、手元の案内を見て下で押してください。')] : []));
+  });
+  $('cl').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const [name, , url, v, old, also] = clin[b.dataset.i];
+    draft.forEach((id) => delete st[id]); draft.clear(); // 前に選んだ産院の下書きは消す
+    const put = Object.keys(v).filter((id) => todo(by[id])); put.forEach((id) => { st[id] = v[id]; draft.add(id); });
+    draw(); save(); used(); open(rows.find((r) => rest(r.dataset)) || null);
+    $('cq').value = ''; $('cq-c').textContent = ''; $('cl').replaceChildren(); $('pick').open = false;
+    const a = el('a', '', '公式の案内を開く'); a.href = url;
+    $('cs').replaceChildren((put.length ? `${name}の下書きを、${put.length}種類入れました(${put.map((id) => by[id].nm).join('、')})。手元の案内と同じか、1つずつ押して確かめてください。` : `${name}の案内から、新しく入れる下書きはありませんでした。`)
+      + (also ? 'パジャマは、産院にあっても、持参の話が書いてあります。案内を見て押してください。' : '') + (old ? `これは${old}年の案内です。今と違うかもしれません。` : ''), a);
+    $('pick').querySelector('summary').focus({ preventScroll: true }); $('pick').scrollIntoView({ block: 'start', behavior: 'instant' });
+  });
+
+  $('send').addEventListener('click', async () => {
+    const text = ['出産の入院の持ち物', ...parts().filter((s) => !s.back).flatMap((s) => ['', `■${s.t}`, ...s.xs.map((x) => `・${label(x, s)}${s.box && got.has(x.id) ? '(用意済み)' : ''}${!s.name && how(x) ? `: ${how(x)}` : ''}`)]), '', location.origin + location.pathname].join('\n');
+    count('list_share'); $('sent').textContent = '';
+    if (navigator.share && window.matchMedia('(pointer: coarse)').matches) {
+      try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError' || e.name === 'InvalidStateError') return; } // やめた時と、もう開いている時。ほかはコピーへ
+    }
+    try {
+      await navigator.clipboard.writeText(text); $('sent').textContent = 'コピーしました。LINEやメールに貼って送れます。';
+    } catch (e) { $('sent').textContent = 'この端末では送れませんでした。印刷か、画面の写真を使ってください。'; }
+  });
+  $('print').addEventListener('click', () => { count('list_print'); window.print(); });
   $('reset').addEventListener('click', () => {
     if (!window.confirm('この端末に残した答えと印を、全部消しますか?')) return;
-    Object.keys(st).forEach((k) => delete st[k]); got.clear(); off.clear(); past.length = 0; cur = asks[0].id; draw();
+    Object.keys(st).forEach((k) => delete st[k]); [off, got, draft].forEach((s) => s.clear()); $('cs').replaceChildren(); $('sent').textContent = ''; draw(); open(rows[0]);
     try { localStorage.removeItem(KEY); localStorage.removeItem(OLD); } catch (e) { /* 何もしない */ }
   });
-  $('print').addEventListener('click', () => { if (window.gtag) window.gtag('event', 'list_print'); window.print(); });
 
   // 予定日(40週0日)から数える。日付は端末の中で計算するだけ
   const due = document.getElementById('due');
@@ -169,6 +186,6 @@
   due.value = ''; // 戻るボタンなどで残った日付を消す
   due.addEventListener('input', weeks);
   document.querySelectorAll('[data-js]').forEach((e) => { e.hidden = false; });
-  $('kazu').classList.add('on'); $('grps').open = false; // かばんに絵があるので、一覧は件数のある物だけにして閉じておく
-  draw();
+  draw(); open(rows.find((r) => rest(r.dataset)) || null);
+  window.addEventListener('storage', (e) => { if (e.key === KEY) location.reload(); }); // ほかのタブで答えた分を、古い中身で上書きしない
 })();
