@@ -26,8 +26,11 @@
       list(o.off).forEach((id) => off.add(id)); list(o.got).forEach((id) => got.add(id));
     }
   } catch (e) { /* 壊れた保存は無視する */ }
+  const raw = () => { try { return localStorage.getItem(KEY); } catch (e) { return null; } };
+  let seen = raw(); // この画面が知っている、最後の保存
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify({ st, got: [...got], off: [...off], draft: [...draft] })); localStorage.removeItem(OLD); } catch (e) { /* 保存できない環境では、今の画面だけで動かす */ }
+    seen = raw();
   }
   let sent = false;
   const count = (name) => { if (window.gtag) window.gtag('event', name); };
@@ -114,7 +117,7 @@
   $('out').addEventListener('change', (e) => { const id = e.target.dataset.id; if (e.target.checked) got.add(id); else got.delete(id); total(); save(); used(); });
   // 外す・戻す。押した後は、隣の物のボタンへフォーカスを移す(なければ1枚の枠へ)
   $('out').addEventListener('click', (e) => {
-    const b = e.target.closest('.mini'); if (!b) return;
+    const b = e.target.closest('.mini'); if (!b || e.detail > 1) return; // 2度押しで、次の物まで外さないようにする
     const li = b.closest('li'), sib = li.nextElementSibling || li.previousElementSibling, next = sib && sib.querySelector('.mini').dataset.mini, id = b.dataset.mini;
     if (off.has(id)) off.delete(id); else off.add(id);
     draw(); save(); used();
@@ -159,6 +162,7 @@
     if (!window.confirm('この端末に残した答えと印を、全部消しますか?')) return;
     Object.keys(st).forEach((k) => delete st[k]); [off, got, draft].forEach((s) => s.clear()); $('cs').replaceChildren(); $('sent').textContent = ''; draw(); open(rows[0]);
     try { localStorage.removeItem(KEY); localStorage.removeItem(OLD); } catch (e) { /* 何もしない */ }
+    seen = raw();
   });
 
   // 予定日(40週0日)から数える。日付は端末の中で計算するだけ
@@ -188,4 +192,5 @@
   document.querySelectorAll('[data-js]').forEach((e) => { e.hidden = false; });
   draw(); open(rows.find((r) => rest(r.dataset)) || null);
   window.addEventListener('storage', (e) => { if (e.key === KEY) location.reload(); }); // ほかのタブで答えた分を、古い中身で上書きしない
+  window.addEventListener('pageshow', (e) => { if (e.persisted && raw() !== seen) location.reload(); }); // 戻るボタンで出た古い画面も、同じ
 })();

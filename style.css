@@ -235,6 +235,7 @@ tbody tr:last-child > * { border-bottom: 0; }
 @media (max-width: 22em) { .open li { grid-template-columns: 1fr; } .open svg { max-width: 150px; } }
 .r i, .obi i, .sec h3::before, .rng i, .rng::before, .pair b { print-color-adjust: exact; -webkit-print-color-adjust: exact; forced-color-adjust: none; }
 @media print {
+  h2, h3, h2 + p, h3 + p { break-after: avoid; }
   .hip li, .stat, .pair { break-inside: avoid; }
   .site-header nav, .hero, .two > section:first-child, .below, .bar, .cutout, .acts, .ichi .note, .ichi .to, .mini, .site-footer, .skip, .find { display: none !important; }
   .two { display: block; } .ichi { position: static; max-height: none; overflow: visible; margin: 0; } .sec li { min-height: 0; padding: 3px 0; }
