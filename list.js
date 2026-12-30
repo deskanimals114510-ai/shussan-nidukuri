@@ -1,99 +1,148 @@
-// トップのリスト: 「産院にある」に印を付けると、自分で用意する物だけが残る。
-// 印はこの端末(localStorage)にだけ残す。予定日は保存も送信もしない。
+// トップ: 1つずつ答えると、物が「産院の棚」と「自分のかばん」の間を動く。かばんの中身は、下の買い物リストになる。
+// 答えと印はこの端末(localStorage)にだけ残す。予定日は保存も送信もしない。
 (function () {
-  const KEY = 'shussan-nidukuri:v1';
-  const items = Array.from(document.querySelectorAll('.item'));
-  const buy = document.getElementById('buy');
-  const san = document.getElementById('san');
-  const ask = document.getElementById('ask');
-  const offs = document.getElementById('off');
-  const got = new Set(); // 用意が済んだ物
-  const off = new Set(); // 自分には要らないので外した物
-  const button = (id, nm, act) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'mini'; b.dataset[act === '外す' ? 'off' : 'back'] = id; b.textContent = act; b.setAttribute('aria-label', `${nm}を${act}`); return b; };
-  const has = (li) => { const b = li.querySelector('.tick input'); return !!b && b.checked; };
-  const also = (li) => { const b = li.querySelector('.also input'); return !!b && b.checked; };
-
-  function update() {
-    buy.textContent = ''; san.textContent = ''; ask.textContent = ''; offs.textContent = '';
-    let left = 0, total = 0;
-    items.forEach((li) => {
-      const a = li.querySelector('.also');
-      if (a) a.hidden = !has(li);
-      const { id, nm, qty, add, page, more } = li.dataset;
-      if (off.has(id)) { const o = document.createElement('li'); o.append(nm, button(id, nm, '戻す')); offs.append(o); return; }
-      if (has(li)) { const s = document.createElement('li'); s.textContent = nm; san.append(s); }
-      if (has(li) && !(a && also(li))) return;
-      if (li.dataset.ask) { const k = document.createElement('li'); const t = document.createElement('span'); t.textContent = nm; k.append(t, button(id, nm, '外す')); ask.append(k); return; }
-      total += 1; if (!got.has(id)) left += 1;
-      const row = document.createElement('li');
-      const label = document.createElement('label');
-      const box = document.createElement('input'); box.type = 'checkbox'; box.checked = got.has(id); box.dataset.id = id;
-      const text = document.createElement('span'); text.textContent = nm;
-      const sm = has(li) ? add : qty;
-      if (sm) { const e = document.createElement('small'); e.textContent = sm; text.append(e); }
-      label.append(box, text); row.append(label, button(id, nm, '外す'));
-      if (page) { const k = document.createElement('a'); k.className = 'to'; k.href = page; k.textContent = more; row.append(k); }
-      buy.append(row);
-    });
-    const n = san.children.length;
-    document.getElementById('ask-box').hidden = !ask.children.length;
-    document.getElementById('off-box').hidden = !offs.children.length;
-    document.getElementById('sum').textContent = total === 0 ? '自分で用意する物はありません。' : left === 0 ? `${total}種類、全部用意が済みました。` : `あと${left}種類(全部で${total}種類)`;
-    document.getElementById('san-box').hidden = n === 0;
-    document.getElementById('bar').textContent = left ? `自分で用意する物を見る(あと${left}種類)` : '自分で用意する物を見る';
-    bar();
-  }
-  // 下の帯: 印を1つ付けてから出し、リストが見えたら隠す
-  const bag = document.getElementById('bag');
-  function bar() { document.getElementById('bar').hidden = !(bag.getBoundingClientRect().top >= window.innerHeight && (items.some(has) || got.size || off.size)); }
-  ['scroll', 'resize'].forEach((t) => window.addEventListener(t, bar, { passive: true }));
-  function save() {
-    try {
-      localStorage.setItem(KEY, JSON.stringify({ san: items.filter(has).map((l) => l.dataset.id), also: items.filter(also).map((l) => l.dataset.id), got: [...got], off: [...off] }));
-    } catch (e) { /* 保存できない環境では、今の画面だけで動かす */ }
-  }
-  try {
-    const s = JSON.parse(localStorage.getItem(KEY)) || {};
-    items.forEach((li) => {
-      const t = li.querySelector('.tick input'), a = li.querySelector('.also input');
-      if (t) t.checked = Array.isArray(s.san) && s.san.includes(li.dataset.id);
-      if (a && Array.isArray(s.also)) a.checked = s.also.includes(li.dataset.id);
-    });
-    const known = (id) => items.some((li) => li.dataset.id === id); // 今のリストにない物は捨てる
-    if (Array.isArray(s.got)) s.got.filter(known).forEach((id) => got.add(id));
-    if (Array.isArray(s.off)) s.off.filter(known).forEach((id) => off.add(id));
-  } catch (e) { /* 壊れた保存は無視する */ }
-
-  let sent = false;
-  document.querySelector('.pick').addEventListener('change', (e) => {
-    if (e.target.checked) off.delete(e.target.closest('.item').dataset.id); // 外した物に印を付けたら、外したのを取り消す
-    update(); save();
-    if (!sent && window.gtag) { sent = true; window.gtag('event', 'list_use'); }
+  const KEY = 'shussan-nidukuri:v2', OLD = 'shussan-nidukuri:v1';
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+  const pics = {}; document.querySelectorAll('.mono').forEach((b) => { pics[b.dataset.id] = b.querySelector('svg'); });
+  const all = Array.from(document.querySelectorAll('.item')).map((li) => {
+    const t = (s) => { const p = li.querySelector(s); return p ? p.textContent.replace(/。$/, '') + '。' : ''; };
+    return { ...li.dataset, ct: t('.src') + t('.nt') || t('.qty') };
   });
-  buy.addEventListener('change', (e) => {
+  const tips = {}; document.querySelectorAll('.grp .g-n').forEach((p) => { tips[p.previousElementSibling.textContent] = p.textContent; }); // 組ごとの一言
+  const by = Object.fromEntries(all.map((x) => [x.id, x]));
+  const asks = all.filter((x) => x.san); // 産院にある事がある物だけ、順に聞く
+  const names = { san: '産院にある', jibun: '自分で入れる', both: '産院+自分の分も', ask: '分からない', off: '要らない' };
+  const st = {}; // 答え: san / jibun / both / ask
+  const off = new Set(); // 要らないので外した物。前の答えは st に残し、戻した時に使う
+  const got = new Set(); // 用意が済んだ物
+
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k); // Object.hasOwn は iOS 15.3 までにない
+  const list = (v) => (Array.isArray(v) ? v.filter((id) => own(by, id)) : []); // 今のリストにない物は捨てる
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY));
+    if (s) {
+      list(Object.keys(s.st || {})).forEach((id) => { if (own(names, s.st[id]) && s.st[id] !== 'off') st[id] = s.st[id]; });
+      list(s.got).forEach((id) => got.add(id)); list(s.off).forEach((id) => off.add(id));
+    } else { // 12/30より前の形で残っている印を引き継ぐ
+      const o = JSON.parse(localStorage.getItem(OLD)) || {};
+      list(o.san).forEach((id) => { st[id] = by[id].add && list(o.also).includes(id) ? 'both' : 'san'; });
+      list(o.off).forEach((id) => off.add(id));
+      list(o.got).forEach((id) => got.add(id));
+    }
+  } catch (e) { /* 壊れた保存は無視する */ }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify({ st, got: [...got], off: [...off] })); localStorage.removeItem(OLD); } catch (e) { /* 保存できない環境では、今の画面だけで動かす */ }
+  }
+
+  const open = (x) => !st[x.id] && !off.has(x.id); // まだ答えていない
+  const past = []; // 「1つ戻る」で戻る先
+  let cur = (asks.find(open) || asks[0]).id, moved = '';
+
+  function tile(x, word) {
+    const li = el('li'), b = el('button', x.id === moved ? 'mono new' : 'mono');
+    b.type = 'button'; b.dataset.id = x.id;
+    if (x.id === cur) b.setAttribute('aria-current', 'true');
+    b.append(pics[x.id].cloneNode(true), el('span', '', x.short));
+    if (word) b.append(el('span', word === '自分の分' ? 'q own' : 'q', word));
+    li.append(b); return li;
+  }
+  function draw() {
+    const san = all.filter((x) => !off.has(x.id) && (st[x.id] === 'san' || st[x.id] === 'both'));
+    const mine = all.filter((x) => !off.has(x.id) && st[x.id] !== 'san');
+    $('ita').replaceChildren(...(san.length ? san.map((x) => tile(x)) : [el('li', 'none', 'もらえる物・借りられる物が、ここへ移ります')]));
+    $('san-n').textContent = san.length ? `${san.length}種類` : '';
+    $('pokes').replaceChildren(...[...new Set(all.map((x) => x.g))].flatMap((g) => {
+      const xs = mine.filter((x) => x.g === g); if (!xs.length) return [];
+      const d = el('div', tips[g] ? 'poke sayaka' : 'poke'), ul = el('ul');
+      d.append(el('h3', '', g), ...(tips[g] ? [el('p', '', tips[g])] : []), ul);
+      ul.append(...xs.map((x) => tile(x, st[x.id] === 'ask' ? '産院に聞く' : st[x.id] === 'both' ? '自分の分' : '')));
+      return [d];
+    }));
+    const x = by[cur], rest = asks.filter(open).length;
+    $('f-ic').replaceChildren(pics[cur].cloneNode(true)); $('f-nm').textContent = x.nm; $('f-ct').textContent = x.ct;
+    $('ans').replaceChildren(...(x.san ? ['san', 'jibun', ...(x.add ? ['both'] : x.ask ? ['off'] : []), 'ask'] : ['jibun', 'off']).map((k) => {
+      const b = el('button', `a-${k}`, names[k]); b.type = 'button'; b.dataset.k = k;
+      b.setAttribute('aria-pressed', String((off.has(cur) ? 'off' : st[cur] || (x.san ? '' : 'jibun')) === k)); return b;
+    }));
+    $('prog').textContent = rest ? `あと${rest}種類` : `ひと通り見ました。${mine.some((m) => st[m.id] === 'ask') ? '「産院に聞く」と付いた物は、買う前に聞いてください。' : ''}`;
+    $('prog').className = rest ? '' : 'end'; $('back').hidden = !past.length;
+    $('yet').hidden = !rest; $('yet').firstElementChild.textContent = `まだ見比べていない物が、${rest}種類入っています。`;
+    lists(mine, san); moved = '';
+  }
+  function mini(x, act) {
+    const b = el('button', 'mini', act); b.type = 'button'; b.dataset[act === '外す' ? 'off' : 'back'] = x.id;
+    b.setAttribute('aria-label', `${x.nm}を${act}`); return b;
+  }
+  function lists(mine, san) {
+    const wait = (x) => st[x.id] === 'ask' || (x.ask && !st[x.id]); // 産院に聞いてから決める物
+    const buy = mine.filter((x) => !wait(x)), ask = mine.filter(wait), away = all.filter((x) => off.has(x.id));
+    $('buy').replaceChildren(...buy.map((x) => {
+      const li = el('li'), label = el('label'), box = el('input'), text = el('span', '', x.nm);
+      box.type = 'checkbox'; box.checked = got.has(x.id); box.dataset.id = x.id;
+      const n = st[x.id] === 'both' ? x.add : x.ask ? '' : x.qty; if (n) text.append(el('small', '', n));
+      label.append(box, text); li.append(label, mini(x, '外す'));
+      if (x.page) { const a = el('a', 'to', x.more); a.href = x.page; li.append(a); }
+      return li;
+    }));
+    $('ask').replaceChildren(...ask.map((x) => { const li = el('li'); li.append(el('span', '', x.nm), mini(x, '外す')); return li; }));
+    $('san').replaceChildren(...san.map((x) => el('li', '', x.nm)));
+    $('off').replaceChildren(...away.map((x) => { const li = el('li'); li.append(x.nm, mini(x, '戻す')); return li; }));
+    $('ask-box').hidden = !ask.length; $('san-box').hidden = !san.length; $('off-box').hidden = !away.length;
+    const left = buy.filter((x) => !got.has(x.id)).length;
+    $('sum').textContent = !buy.length ? '自分で用意する物はありません。' : !left ? `${buy.length}種類、全部用意が済みました。` : `あと${left}種類(全部で${buy.length}種類)`;
+  }
+  let sent = false;
+  const used = () => { if (!sent && window.gtag) { sent = true; window.gtag('event', 'list_use'); } };
+
+  $('ans').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b || e.detail > 1) return; // 2度押しで、次の物まで答えないようにする
+    const y = $('ans').getBoundingClientRect().top, k = b.dataset.k, was = by[cur];
+    const last = asks.filter(open).length === 1 && open(was) && was.san;
+    if (k === 'off') off.add(cur); else { st[cur] = k; off.delete(cur); }
+    moved = cur; past.push(cur);
+    const i = asks.indexOf(was), next = [...asks.slice(i + 1), ...asks.slice(0, i + 1)].find(open);
+    if (next) cur = next.id;
+    draw(); save(); used();
+    $('say').textContent = `${was.nm}は「${names[k]}」。${cur === was.id ? '' : `次は${by[cur].nm}。`}`;
+    // 棚が伸びても、続けて押すボタンが指の下からずれないようにする
+    window.scrollBy({ top: $('ans').getBoundingClientRect().top - y, behavior: 'instant' });
+    if (last) $('fuda').scrollIntoView({ block: 'nearest' }); // 終わりの案内を画面に入れる
+    ($('ans').querySelector(`[data-k="${k}"]`) || $('ans').firstElementChild).focus({ preventScroll: true });
+  });
+  $('ans').addEventListener('keydown', (e) => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(); }); // 押しっぱなし
+  $('back').addEventListener('click', () => {
+    cur = past.pop(); draw(); $('say').textContent = `${by[cur].nm}に戻りました。`;
+    ($('ans').querySelector('[aria-pressed=true]') || $('ans').firstElementChild).focus({ preventScroll: true });
+  });
+  $('scene').addEventListener('click', (e) => {
+    const b = e.target.closest('.mono'); if (!b) return;
+    cur = b.dataset.id; draw(); $('say').textContent = by[cur].nm;
+    const r = $('fuda').getBoundingClientRect();
+    if (r.top < 0 || r.bottom > window.innerHeight) $('fuda').scrollIntoView({ block: 'center' });
+    $('ans').firstElementChild.focus({ preventScroll: true });
+  });
+  $('buy').addEventListener('change', (e) => {
     const id = e.target.dataset.id;
     if (e.target.checked) got.add(id); else got.delete(id);
-    update(); save();
-    const b = buy.querySelector(`[data-id="${id}"]`); if (b) b.focus();
+    draw(); save(); used();
+    $('buy').querySelector(`[data-id="${id}"]`).focus({ preventScroll: true });
   });
   // 外す・戻す。押した後は、隣の物のボタンへフォーカスを移す(なければ見出しの枠へ)
-  bag.addEventListener('click', (e) => {
+  $('bag').addEventListener('click', (e) => {
     const b = e.target.closest('.mini'); if (!b) return;
-    const id = b.dataset.off || b.dataset.back;
     const li = b.closest('li'), sib = (li.nextElementSibling || li.previousElementSibling || li).querySelector('.mini');
     const next = sib === b ? '' : sib.dataset.off || sib.dataset.back;
-    if (b.dataset.off) off.add(id); else off.delete(id);
-    update(); save();
-    const to = next && bag.querySelector(`[data-off="${next}"], [data-back="${next}"]`);
-    if (to) to.focus(); else bag.focus({ preventScroll: true });
+    if (b.dataset.off) off.add(b.dataset.off); else off.delete(b.dataset.back);
+    draw(); save(); used();
+    ((next && $('bag').querySelector(`[data-off="${next}"], [data-back="${next}"]`)) || $('bag')).focus({ preventScroll: true });
   });
-  document.getElementById('reset').addEventListener('click', () => {
-    if (!window.confirm('この端末に残した印を全部消しますか?')) return;
-    items.forEach((li) => { li.querySelectorAll('input').forEach((b) => { b.checked = b.defaultChecked; }); });
-    got.clear(); off.clear(); update();
-    try { localStorage.removeItem(KEY); } catch (e) { /* 何もしない */ }
+  $('reset').addEventListener('click', () => {
+    if (!window.confirm('この端末に残した答えと印を、全部消しますか?')) return;
+    Object.keys(st).forEach((k) => delete st[k]); got.clear(); off.clear(); past.length = 0; cur = asks[0].id; draw();
+    try { localStorage.removeItem(KEY); localStorage.removeItem(OLD); } catch (e) { /* 何もしない */ }
   });
-  document.getElementById('print').addEventListener('click', () => { if (window.gtag) window.gtag('event', 'list_print'); window.print(); });
+  $('print').addEventListener('click', () => { if (window.gtag) window.gtag('event', 'list_print'); window.print(); });
 
   // 予定日(40週0日)から数える。日付は端末の中で計算するだけ
   const due = document.getElementById('due');
@@ -120,5 +169,6 @@
   due.value = ''; // 戻るボタンなどで残った日付を消す
   due.addEventListener('input', weeks);
   document.querySelectorAll('[data-js]').forEach((e) => { e.hidden = false; });
-  update();
+  $('kazu').classList.add('on'); $('grps').open = false; // かばんに絵があるので、一覧は件数のある物だけにして閉じておく
+  draw();
 })();
